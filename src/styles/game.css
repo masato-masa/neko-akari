@@ -1,0 +1,343 @@
+/* プレイ画面。ヘッダー・丸ボタン・ツール行・シートは shared/chrome.css が持つ。 */
+
+.game-screen {
+  position: relative;
+  gap: 4px;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  padding: calc(6px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom))
+    calc(4px + env(safe-area-inset-left));
+}
+.board-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 画面には出さず、スクリーンリーダーにだけ読ませる */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 盤（よるの へや）: 行・列を両方明示したグリッド。大きさは JS が決める（--bc = 1 マスの px）。
+   マスの間にすき間は空けない（当たり判定を 44px 以上に保つため）。見た目のすき間は、マスの中の余白で作る。 */
+.board {
+  flex: none;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), var(--bc));
+  grid-template-rows: repeat(var(--n), var(--bc));
+  padding: var(--pad);
+  box-sizing: border-box;
+  border-radius: 18px;
+  background: var(--board-edge);
+  box-shadow: 0 2px 10px rgb(60 50 100 / 0.3), inset 0 -3px 0 rgb(0 0 0 / 0.14);
+  touch-action: none;
+}
+
+/* ねこのマス。色は変数で決め、ともっている（.lit）かどうかで切り替える */
+.cell {
+  --fur: var(--fur-off);
+  --belly: var(--belly-off);
+  --ear: var(--ear-off);
+  --mark: var(--mark-off);
+  --eye: #3a2a35;
+  --whisk: rgb(255 255 255 / 0.28);
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  outline: none;
+}
+.cell.lit {
+  --fur: var(--fur-on);
+  --belly: var(--belly-on);
+  --ear: var(--ear-on);
+  --mark: var(--mark-on);
+  --whisk: rgb(90 60 60 / 0.45);
+}
+/* 種類ごとの色。オレンジ・くろ・しろ。ねむっているときは同じ色相のまま暗く、ともっているときは明るく */
+.cell.t0 {
+  --fur-on: #f5a54f;
+  --belly-on: #ffe6b8;
+  --ear-on: #f58f8f;
+  --mark-on: #d9822b;
+  --fur-off: #7c6270;
+  --belly-off: #8d7683;
+  --ear-off: #6a5160;
+  --mark-off: #66505e;
+}
+.cell.t1 {
+  --fur-on: #6c6a96;
+  --belly-on: #a9a7cf;
+  --ear-on: #e88aa0;
+  --mark-on: #4c4a74;
+  --fur-off: #4a4668;
+  --belly-off: #5a5678;
+  --ear-off: #3e3a58;
+  --mark-off: #3a3652;
+}
+.cell.t2 {
+  --fur-on: #fffaf0;
+  --belly-on: #ffe9d6;
+  --ear-on: #f9a8b4;
+  --mark-on: #e9d9c0;
+  --fur-off: #a5a0bd;
+  --belly-off: #b3aec8;
+  --ear-off: #8d88a6;
+  --mark-off: #9792b0;
+}
+/* ねむっているマスの「ふんいき」を暗い地色に対して見せるため、ひらいた目と とじた目を出し分ける */
+.cell .eye-open {
+  opacity: 0;
+}
+.cell.lit .eye-open {
+  opacity: 1;
+}
+.cell .eye-shut {
+  opacity: 1;
+}
+.cell.lit .eye-shut {
+  opacity: 0;
+}
+.cell svg path,
+.cell svg ellipse {
+  transition: fill 0.2s var(--ease);
+}
+.cell svg {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  display: block;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* マスの地（ランプの明かり）。ともっているときは温かい色でふくらんで光る */
+.cell::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 14px;
+  background: var(--tile-off);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.06);
+  transition: background-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.cell.lit::before {
+  background: var(--tile-on);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.6), 0 0 14px rgb(255 214 120 / 0.65);
+}
+.cell svg {
+  z-index: 1;
+}
+
+/* ひっくり返る: 全部のねこが 1px も動かず、中のねこだけがバネで弾む */
+.cell.pop svg {
+  animation: pop 420ms var(--d, 0ms) cubic-bezier(0.34, 1.6, 0.5, 1) both;
+}
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(0.72);
+  }
+  68% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* 押している間: 押したマスとひっくり返るマスにわく */
+.cell::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 14px;
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: none;
+  transition: box-shadow 0.08s;
+}
+.cell.aff::after {
+  box-shadow: inset 0 0 0 3px var(--preview);
+}
+.cell.press::after {
+  box-shadow: inset 0 0 0 3px var(--preview), inset 0 0 0 6px rgb(255 255 255 / 0.55);
+}
+.cell.press svg {
+  transform: scale(0.92);
+}
+.cell.hint-aff::after {
+  box-shadow: inset 0 0 0 2.5px rgb(255 157 46 / 0.65);
+}
+.cell.hint::after {
+  box-shadow: inset 0 0 0 4px var(--hint);
+  animation: hint 800ms ease-in-out infinite alternate;
+}
+@keyframes hint {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.cell:focus-visible::after {
+  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px var(--preview);
+}
+
+/* クリア: ぜんぶのねこが順にぴょんと跳ねて、盤が光る */
+.board.win {
+  animation: glow 1.4s ease-out;
+}
+@keyframes glow {
+  30% {
+    box-shadow: 0 0 0 7px rgb(255 214 120 / 0.65), 0 0 28px rgb(255 214 120 / 0.9);
+    filter: brightness(1.06);
+  }
+}
+.cell.cheer svg {
+  animation: cheer 640ms var(--w, 0ms) cubic-bezier(0.34, 1.6, 0.5, 1) both;
+}
+@keyframes cheer {
+  40% {
+    transform: translateY(-14%) scale(1.1);
+  }
+}
+
+/* ホームの絵: ゲームと同じ盤・ねこを、押せないように置く */
+.hero-board .cell {
+  cursor: default;
+  pointer-events: none;
+}
+
+/* メッセージ（導入のひとこと）。空でも高さを取って盤が動かないようにする */
+.msg {
+  flex: none;
+  width: 100%;
+  max-width: 560px;
+  height: 34px;
+  margin: 0;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.3;
+  overflow: hidden;
+  color: var(--title);
+}
+
+.tools {
+  flex: none;
+  gap: 22px;
+}
+.game-screen .tool {
+  width: 52px;
+  height: 52px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+.game-screen .tool svg {
+  width: 56%;
+  height: 56%;
+}
+
+/* 低い画面（320×568 など）: 余白を詰めて盤を大きくする */
+@media (max-height: 640px) {
+  .game-screen {
+    gap: 2px;
+    padding-top: calc(4px + env(safe-area-inset-top));
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+  }
+  .msg {
+    height: 30px;
+    font-size: 12px;
+  }
+  .game-screen .tool {
+    width: 46px;
+    height: 46px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .tools {
+    gap: 18px;
+  }
+}
+@media (max-width: 340px) {
+  .game-screen {
+    padding-left: calc(2px + env(safe-area-inset-left));
+    padding-right: calc(2px + env(safe-area-inset-right));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell.pop svg,
+  .cell.cheer svg,
+  .board.win,
+  .cell.hint::after {
+    animation: none;
+  }
+}
+
+/* クリア */
+.message-card {
+  text-align: center;
+}
+.message-title {
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--title);
+}
+.message-stars {
+  margin: 2px 0;
+  font-size: 2rem;
+  letter-spacing: 6px;
+  animation: bounce 720ms 300ms cubic-bezier(0.34, 1.7, 0.5, 1) both;
+}
+@keyframes bounce {
+  from {
+    transform: scale(0.5) translateY(14px);
+    opacity: 0;
+  }
+}
+.message-sub {
+  margin: 2px 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.message-sub:empty {
+  height: 8px;
+  margin: 0;
+}
+.message-buttons {
+  display: grid;
+  gap: 8px;
+}
