@@ -106,3 +106,40 @@ export function denseMin(B: Board, target: bigint): BResult | null {
   }
   return { w, sols, nullity: k };
 }
+
+/**
+ * 26 マス以上の盤の方式 B: 線形代数を使わない探索（ビット DFS）。
+ * マスを 0 番から順に「タップする／しない」と決めていく。マス j に効くタップのうち番号が最大のもの（last[j]）を決め終えた時点で
+ * マス j の偶奇は確定するので、そこで合っていなければ枝を切る。全部の解を数えて、最少手数・最少の本数・自由度（解の数 = 2^自由度）を出す。
+ * 方式 A・C（ガウス消去）とは、解の出し方も 解の数え方も 別。
+ */
+export function dfsMin(B: Board, target: bigint): BResult | null {
+  const N = B.mask.length;
+  const last = new Array<number>(N).fill(-1);
+  for (let i = 0; i < N; i++) for (const j of B.eff[i]!) if (i > last[j]!) last[j] = i;
+  const done: bigint[] = new Array<bigint>(N).fill(0n);
+  for (let j = 0; j < N; j++) done[last[j]!]! |= 1n << BigInt(j);
+  let best = N + 1;
+  let bestCount = 0;
+  let total = 0;
+  const go = (i: number, cur: bigint, cnt: number): void => {
+    if (i === N) {
+      total++;
+      if (cnt < best) {
+        best = cnt;
+        bestCount = 1;
+      } else if (cnt === best) bestCount++;
+      return;
+    }
+    // タップしない
+    if ((cur & done[i]!) === 0n) go(i + 1, cur, cnt);
+    // タップする
+    const c2 = cur ^ B.mask[i]!;
+    if ((c2 & done[i]!) === 0n) go(i + 1, c2, cnt + 1);
+  };
+  go(0, target, 0);
+  if (total === 0) return null;
+  const k = Math.round(Math.log2(total));
+  if (1 << k !== total) throw new Error(`方式 B(DFS): 解の数 ${total} が 2 のべきでない`);
+  return { w: best, sols: bestCount, nullity: k };
+}

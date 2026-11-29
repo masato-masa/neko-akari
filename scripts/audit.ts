@@ -9,8 +9,8 @@
 import data from '../src/levels.json' with { type: 'json' };
 import { SHAPES, WORLD_CONF, boardOfLevel, isSolved, sleepMask, startOf, tapped, typesOf, worldIndexOf, starsOf, type LevelDef } from '../src/logic.ts';
 import { applyTaps, hintTap, hash2, mulberry32, solveMin } from '../src/solver.ts';
-import { BFS_MAX, bfsTable, denseMin, toNum, type DistTable } from './solver-b.ts';
-import { PLAN, build } from './gen-levels.ts';
+import { BFS_MAX, bfsTable, denseMin, dfsMin, toNum, type DistTable } from './solver-b.ts';
+import { MOTIFS, PLAN, build, hasMotif, type Motif } from './gen-levels.ts';
 
 let fails = 0;
 const ok = (cond: boolean, msg: string): void => {
@@ -53,7 +53,7 @@ const tableOf = (wi: number, l: LevelDef): DistTable => {
 const minB = (wi: number, l: LevelDef, sleep: bigint): number => {
   const B = boardOfLevel(l);
   if (l.n * l.n <= BFS_MAX) return tableOf(wi, l).dist[toNum(sleep)]!;
-  const r = denseMin(B, sleep);
+  const r = dfsMin(B, sleep);
   return r ? r.w : -1;
 };
 
@@ -69,6 +69,7 @@ interface Row {
 const rows: Row[] = [];
 let hintSteps = 0;
 let devRuns = 0;
+let motifSole = 0;
 
 for (const l of all) {
   const wi = l.wi;
@@ -90,9 +91,27 @@ for (const l of all) {
   const C = denseMin(B, sleep);
   ok(A.w === l.par, `${l.id}: 方式 A の最少 ${A.w} ≠ par ${l.par}`);
   ok(Bw === l.par, `${l.id}: 方式 B の最少 ${Bw} ≠ par ${l.par}`);
+  if (N > BFS_MAX) {
+    // 26 マス以上は 方式 B（ビット DFS）も 本数・自由度まで見る。方式 C（別実装のガウス消去）とも合うこと
+    const D = dfsMin(B, sleep);
+    ok(!!D && D.w === l.par && D.sols === l.sols && D.nullity === l.nullity, `${l.id}: 方式 B(DFS) が合わない ${JSON.stringify(D)}`);
+  }
   ok(!!C && C.w === l.par && C.sols === l.sols && C.nullity === l.nullity, `${l.id}: 方式 C が合わない ${JSON.stringify(C)}`);
   ok(A.sols === l.sols && A.nullity === l.nullity, `${l.id}: 本数・自由度が記録と違う`);
   ok(l.par === PLAN[wi]![l.k]![1] && l.n === PLAN[wi]![l.k]![0], `${l.id}: 計画と違う`);
+
+  // 手筋（2〜5 面目）: base が手筋の形で、最少の手順が 1 本ならそれが base と一致する（＝解いて出てくる手も手筋の形）
+  if (l.k === 0) ok(!l.motif, `${l.id}: 1 面目に手筋がある`);
+  else {
+    const m = MOTIFS[wi]![l.k - 1]!;
+    ok(l.motif === m, `${l.id}: 手筋 ${l.motif} ≠ 計画 ${m}`);
+    ok(hasMotif(m as Motif, l.n, l.base, l.par), `${l.id}: base が手筋 ${m} の形でない`);
+    if (l.sols === 1) {
+      const xs = Array.from({ length: N }, (_, i) => i).filter((i) => (A.x >> BigInt(i)) & 1n);
+      ok(xs.join() === l.base.join(), `${l.id}: 最少の手順が base と違う`);
+    }
+    motifSole += l.sols === 1 ? 1 : 0;
+  }
 
   // 最少の手順を 1 手ずつ打ち込む
   let st = start.slice();
@@ -108,7 +127,7 @@ for (const l of all) {
 
   // 再現（番号だけで同じ盤が作れる）。base から盤を作っても一致する
   const again = build(wi, l.k);
-  ok(JSON.stringify(again) === JSON.stringify({ id: l.id, n: l.n, ty: l.ty, start: l.start, par: l.par, sols: l.sols, nullity: l.nullity, base: l.base }), `${l.id}: 作り直すと違う盤になる`);
+  ok(JSON.stringify(again) === JSON.stringify({ id: l.id, n: l.n, ty: l.ty, start: l.start, par: l.par, sols: l.sols, nullity: l.nullity, base: l.base, ...(l.motif ? { motif: l.motif } : {}) }), `${l.id}: 作り直すと違う盤になる`);
   let s2 = new Array<number>(N).fill(1);
   for (const i of l.base) s2 = tapped(B, s2, i);
   ok(s2.join('') === l.start, `${l.id}: base から盤を再現できない`);
@@ -177,6 +196,13 @@ worlds.forEach((w, wi) => {
   const a = avg(ls.map((l) => l.par));
   ok(a > prevAvg, `W${wi + 1}: 平均 par ${a} が前のワールド ${prevAvg} 以下`);
   prevAvg = a;
+});
+// でたらめ操作の成功率（ワールド平均）はワールドが進むほど下がる
+let prevRnd = Infinity;
+worlds.forEach((_, wi) => {
+  const a = avg(rows.filter((r) => r.id.startsWith(`${wi + 1}-`)).map((r) => r.rnd));
+  ok(a < prevRnd, `W${wi + 1}: でたらめ成功率 ${a.toFixed(2)}% が前のワールド ${prevRnd.toFixed(2)}% 以上`);
+  prevRnd = a;
 });
 ok(all[0]!.par === 1 && Math.max(...all.map((l) => l.par)) === 16, `par の範囲 ${Math.min(...all.map((l) => l.par))}〜${Math.max(...all.map((l) => l.par))}`);
 

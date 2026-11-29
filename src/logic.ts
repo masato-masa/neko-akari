@@ -75,6 +75,8 @@ export interface LevelDef {
   nullity: number;
   /** 生成に使った手（盤を作るためにタップしたマスの通し番号。再現用） */
   base: number[];
+  /** 手筋（2〜5 面目だけ。base の並びの特徴: corner 角 / center 中心 / sym ななめ対称 / ring ふち / x ×じ）。1 面目は無し */
+  motif?: string;
 }
 
 export interface Board {
